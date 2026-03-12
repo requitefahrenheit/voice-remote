@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>OpenMind Voice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Sora:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #06060f; --surface: #0d0d1a; --surface2: #14142a;
+    --text: #e0e0f0; --dim: #5a5a7a; --accent: #10b981;
+    --accent-dim: rgba(16, 185, 129, 0.15); --accent-glow: rgba(16, 185, 129, 0.3);
+    --danger: #ef4444; --amber: #f59e0b;
+    --font: 'Sora', sans-serif; --mono: 'Space Mono', monospace;
+  }
+  html, body { background: var(--bg); color: var(--text); font-family: var(--font); height: 100dvh; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: linear-gradient(rgba(16,185,129,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16,185,129,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .header {
+    padding: 16px 20px; display: flex; align-items: center; justify-content: space-between;
+    z-index: 2; flex-shrink: 0;
+  }
+  .logo { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .status { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.5px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .reset-btn {
+    background: none; border: 1px solid rgba(90,90,122,0.3); color: var(--dim);
+    font-family: var(--mono); font-size: 9px; padding: 4px 8px; border-radius: 4px;
+    cursor: pointer; letter-spacing: 0.5px;
+  }
+  .reset-btn:active { background: rgba(90,90,122,0.15); }
+
+  .main {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 24px; z-index: 1; padding: 0 24px;
+  }
+
+  /* Conversation area */
+  .convo {
+    width: 100%; max-width: 380px; max-height: 35vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px; padding: 0 4px;
+    scrollbar-width: thin; scrollbar-color: var(--surface2) transparent;
+  }
+  .convo::-webkit-scrollbar { width: 3px; }
+  .convo::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 2px; }
+  .msg {
+    font-size: 13px; line-height: 1.5; padding: 8px 12px; border-radius: 12px;
+    max-width: 85%; animation: fadeIn 0.3s ease;
+  }
+  .msg.user {
+    align-self: flex-end; background: var(--accent-dim); color: var(--accent);
+    border-bottom-right-radius: 4px;
+  }
+  .msg.assistant {
+    align-self: flex-start; background: var(--surface2); color: var(--text);
+    border-bottom-left-radius: 4px;
+  }
+  .msg .tool-badge {
+    display: inline-block; padding: 1px 6px; border-radius: 3px;
+    background: rgba(16,185,129,0.1); color: var(--accent);
+    font-family: var(--mono); font-size: 9px; margin-top: 4px; letter-spacing: 0.5px;
+  }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+  /* Mic button */
+  .mic-wrap { position: relative; width: 100px; height: 100px; flex-shrink: 0; }
+  .mic-ring {
+    position: absolute; inset: -2px; border-radius: 50%;
+    border: 2px solid rgba(16,185,129,0.12); transition: all 0.3s ease;
+  }
+  .mic-pulse {
+    position: absolute; inset: -14px; border-radius: 50%;
+    border: 1px solid transparent; transition: all 0.3s ease;
+  }
+  .mic-btn {
+    width: 100%; height: 100%; border-radius: 50%; border: none;
+    background: var(--surface); cursor: pointer; display: flex;
+    align-items: center; justify-content: center; position: relative; z-index: 2;
+    transition: all 0.25s ease; -webkit-user-select: none; user-select: none;
+  }
+  .mic-btn:active { transform: scale(0.93); }
+  .mic-btn svg { width: 32px; height: 32px; fill: none; stroke: var(--dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: all 0.3s ease; }
+
+  .listening .mic-btn { background: var(--accent-dim); box-shadow: 0 0 50px var(--accent-glow); }
+  .listening .mic-btn svg { stroke: var(--accent); }
+  .listening .mic-ring { border-color: var(--accent); animation: breathe 1.5s ease-in-out infinite; }
+  .listening .mic-pulse { border-color: rgba(16,185,129,0.2); animation: expand 2s ease-out infinite; }
+  .processing .mic-btn { background: var(--accent-dim); box-shadow: 0 0 30px rgba(16,185,129,0.1); }
+  .processing .mic-btn svg { stroke: var(--accent); animation: spin 1.2s linear infinite; }
+  .processing .mic-ring { border-color: rgba(16,185,129,0.3); animation: breathe 0.8s ease-in-out infinite; }
+  .speaking .mic-btn { background: rgba(245,158,11,0.1); box-shadow: 0 0 40px rgba(245,158,11,0.15); }
+  .speaking .mic-btn svg { stroke: var(--amber); }
+  .speaking .mic-ring { border-color: var(--amber); animation: breathe 0.6s ease-in-out infinite; }
+
+  @keyframes breathe { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.06);opacity:0.6} }
+  @keyframes expand { 0%{transform:scale(0.85);opacity:0.4} 100%{transform:scale(1.5);opacity:0} }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  .hint {
+    font-size: 11px; color: var(--dim); opacity: 0.4;
+    font-family: var(--mono); letter-spacing: 0.5px; flex-shrink: 0;
+  }
+
+  .no-support { text-align: center; padding: 40px 24px; z-index: 2; }
+  .no-support h2 { font-size: 16px; color: var(--danger); margin-bottom: 12px; }
+  .no-support p { color: var(--dim); line-height: 1.6; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">OpenMind</div>
+  <div class="header-right">
+    <button class="reset-btn" id="resetBtn">NEW SESSION</button>
+    <div class="status"><div class="dot" id="dot"></div><span id="statusText">ready</span></div>
+  </div>
+</div>
+
+<div class="main" id="main">
+  <div class="convo" id="convo"></div>
+
+  <div class="mic-wrap" id="micWrap">
+    <div class="mic-ring"></div>
+    <div class="mic-pulse"></div>
+    <button class="mic-btn" id="micBtn">
+      <svg viewBox="0 0 24 24">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" y1="19" x2="12" y2="23"/>
+        <line x1="8" y1="23" x2="16" y2="23"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="hint" id="hint">tap to speak</div>
+</div>
+
+<div class="no-support" id="noSupport" style="display:none">
+  <h2>Speech API Not Available</h2>
+  <p>Open in Chrome or Safari on your phone.</p>
+</div>
+
+<script>
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const SS = window.speechSynthesis;
+
+if (!SR) {
+  document.getElementById('main').style.display = 'none';
+  document.getElementById('noSupport').style.display = 'block';
+}
+
+// Session ID for conversation continuity
+const sessionId = 'voice-' + Date.now().toString(36);
+let recognition = null;
+let isListening = false;
+let finalText = '';
+let audioCtx = null;
+
+const micBtn = document.getElementById('micBtn');
+const micWrap = document.getElementById('micWrap');
+const convoEl = document.getElementById('convo');
+const hintEl = document.getElementById('hint');
+const statusText = document.getElementById('statusText');
+const resetBtn = document.getElementById('resetBtn');
+
+micBtn.addEventListener('click', toggleMic);
+resetBtn.addEventListener('click', resetSession);
+
+function newRecognition() {
+  const r = new SR();
+  r.continuous = false;
+  r.interimResults = true;
+  r.lang = 'en-US';
+  r.onresult = (e) => {
+    let interim = '';
+    finalText = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += t;
+      else interim += t;
+    }
+  };
+  r.onend = () => {
+    if (finalText) sendCommand(finalText.trim());
+    else setState('idle');
+  };
+  r.onerror = (e) => {
+    if (e.error === 'not-allowed') addMsg('assistant', 'Mic access denied \u2014 check browser permissions');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') addMsg('assistant', 'Error: ' + e.error);
+    setState('idle');
+  };
+  return r;
+}
+
+function toggleMic() {
+  if (isListening) { recognition?.stop(); setState('idle'); return; }
+  SS?.cancel();
+  stopAudio();
+  recognition = newRecognition();
+  finalText = '';
+  try { recognition.start(); setState('listening'); }
+  catch(e) { addMsg('assistant', 'Could not start mic'); }
+}
+
+async function sendCommand(text) {
+  setState('processing');
+  addMsg('user', text);
+
+  try {
+    const resp = await fetch('/api/voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, session_id: sessionId })
+    });
+    const data = await resp.json();
+    if (!resp.ok) { addMsg('assistant', data.error || 'Server error'); setState('idle'); return; }
+
+    const tools = data.tools_used || [];
+    const toolStr = tools.join(', ');
+    const reply = data.text || 'Done';
+
+    addMsg('assistant', reply, toolStr);
+
+    // Play ElevenLabs audio if available, else browser TTS
+    if (data.audio) {
+      await playAudioB64(data.audio);
+    } else {
+      speak(reply);
+    }
+  } catch (e) {
+    addMsg('assistant', 'Connection error');
+    setState('idle');
+  }
+}
+
+// ---- Audio playback ----
+let currentAudioSource = null;
+
+async function playAudioB64(b64) {
+  setState('speaking');
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const audioBuffer = await audioCtx.decodeAudioData(bytes.buffer);
+    const source = audioCtx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(audioCtx.destination);
+    currentAudioSource = source;
+    source.onended = () => { currentAudioSource = null; setState('idle'); };
+    source.start(0);
+  } catch (e) {
+    console.error('Audio playback error:', e);
+    setState('idle');
+  }
+}
+
+function stopAudio() {
+  try { currentAudioSource?.stop(); } catch(e) {}
+  currentAudioSource = null;
+}
+
+function speak(text) {
+  if (!SS) { setState('idle'); return; }
+  const clean = text.replace(/<[^>]*>/g, '').replace(/\n/g, ' ').trim();
+  if (!clean) { setState('idle'); return; }
+  const utter = new SpeechSynthesisUtterance(clean);
+  utter.rate = 1.05;
+  setState('speaking');
+  utter.onend = () => setState('idle');
+  utter.onerror = () => setState('idle');
+  SS.speak(utter);
+}
+
+// ---- UI helpers ----
+function setState(state) {
+  micWrap.classList.remove('listening', 'processing', 'speaking');
+  isListening = false;
+  switch (state) {
+    case 'listening': micWrap.classList.add('listening'); isListening = true; hintEl.textContent = 'listening...'; statusText.textContent = 'listening'; break;
+    case 'processing': micWrap.classList.add('processing'); hintEl.textContent = 'thinking...'; statusText.textContent = 'processing'; break;
+    case 'speaking': micWrap.classList.add('speaking'); hintEl.textContent = 'speaking...'; statusText.textContent = 'speaking'; break;
+    default: hintEl.textContent = 'tap to speak'; statusText.textContent = 'ready';
+  }
+}
+
+function addMsg(role, text, tool) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  let html = esc(text);
+  if (tool) html += '<br><span class="tool-badge">' + esc(tool) + '</span>';
+  div.innerHTML = html;
+  convoEl.appendChild(div);
+  convoEl.scrollTop = convoEl.scrollHeight;
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+async function resetSession() {
+  try { await fetch('/api/voice/reset', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({session_id: sessionId}) }); } catch(e) {}
+  convoEl.innerHTML = '';
+  addMsg('assistant', 'Session reset. Ready.');
+}
+
+if (SS) SS.getVoices();
+</script>
+</body>
+</html>
